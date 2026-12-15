@@ -16,7 +16,8 @@ def generate(cols, rows, color, border, background, shape="楕円形"):
     # Use geometric cell boundaries and mirror every selected cell.
     cx, cy = w / 2, h / 2
     rx, ry = cx - 1, cy - 1
-    power = 1 if shape == "二次関数形" else 2
+    power = 2 if shape == "楕円形" else 1
+    xpower = 1 if shape == "直線（ひし形）" else 2
     for row in range((rows + 1)//2):
         for col in range((cols + 1)//2):
             x0,y0=col*CELL,row*CELL
@@ -25,7 +26,7 @@ def generate(cols, rows, color, border, background, shape="楕円形"):
             neary=max(y0-cy,0,cy-y1)
             farx=max(abs(x0-cx),abs(x1-cx))
             fary=max(abs(y0-cy),abs(y1-cy))
-            if (nearx/rx)**2+(neary/ry)**power <= 1 <= (farx/rx)**2+(fary/ry)**power:
+            if (nearx/rx)**xpower+(neary/ry)**power <= 1 <= (farx/rx)**xpower+(fary/ry)**power:
                 for r in {row, rows-1-row}:
                     for c in {col, cols-1-col}:
                         d.rectangle((c*CELL,r*CELL,(c+1)*CELL-1,(r+1)*CELL-1),fill=color)
@@ -63,10 +64,10 @@ class App:
             ttk.Label(f,text=label).grid(row=i,column=0,sticky='w',pady=5)
             ttk.Entry(f,textvariable=var,width=18).grid(row=i,column=1,sticky='w',padx=12)
         ttk.Button(f,text='色を選択',command=self.pick).grid(row=2,column=2)
-        for i,(label,var,values) in enumerate([('形状',self.shape,['楕円形','二次関数形']),('スクウェア外枠',self.border,['オン（実線）','オフ（なし）','点線']),('背景',self.bg,['白地','透過'])],3):
+        for i,(label,var,values) in enumerate([('形状',self.shape,['楕円形','二次関数形','直線（ひし形）']),('スクウェア外枠',self.border,['オン（実線）','オフ（なし）','点線']),('背景',self.bg,['白地','透過'])],3):
             ttk.Label(f,text=label).grid(row=i,column=0,sticky='w',pady=5)
             ttk.Combobox(f,textvariable=var,values=values,state='readonly',width=17).grid(row=i,column=1,sticky='w',padx=12)
-        ttk.Label(f,text='1マス：50 × 50 px ／ 曲線の輪郭が通るマスを塗りつぶし').grid(row=6,column=0,columnspan=3,sticky='w',pady=8)
+        ttk.Label(f,text='1マス：50 × 50 px ／ 輪郭線が通るマスを塗りつぶし').grid(row=6,column=0,columnspan=3,sticky='w',pady=8)
         ttk.Button(f,text='プレビュー更新',command=self.preview).grid(row=7,column=0,pady=8)
         ttk.Button(f,text='PNG画像を保存',command=self.save).grid(row=7,column=1,pady=8)
         self.info=ttk.Label(root); self.info.pack()
