@@ -5,7 +5,12 @@ import re
 
 CELL = 50
 
-def generate(cols, rows, color, border, background, shape="楕円形"):
+def generate(cols, rows, color, border, background, shape="楕円形", cell=50):
+    CELL = cell
+    if not isinstance(cell, int) or not 1 <= cell <= 1000:
+        raise ValueError("1マスのサイズは1～1000ピクセルで指定してください。")
+    if cols * rows * cell * cell > 100_000_000:
+        raise ValueError("画像が大きすぎます。合計1億ピクセル以内にしてください。")
     if cols < 1 or rows < 1 or cols * rows > 10000:
         raise ValueError('縦横は正の整数、合計1万マス以内にしてください。')
     if not re.fullmatch(r'#[0-9a-fA-F]{6}', color):
@@ -15,7 +20,7 @@ def generate(cols, rows, color, border, background, shape="楕円形"):
     w, h = im.size
     # Use geometric cell boundaries and mirror every selected cell.
     cx, cy = w / 2, h / 2
-    rx, ry = cx - 1, cy - 1
+    rx, ry = cx - CELL / 50, cy - CELL / 50
     power = 2 if shape == "楕円形" else 1
     xpower = 1 if shape == "直線（ひし形）" else 2
     for row in range((rows + 1)//2):
@@ -30,7 +35,7 @@ def generate(cols, rows, color, border, background, shape="楕円形"):
                 for r in {row, rows-1-row}:
                     for c in {col, cols-1-col}:
                         d.rectangle((c*CELL,r*CELL,(c+1)*CELL-1,(r+1)*CELL-1),fill=color)
-    if border != 'オフ（なし）':
+    if border != 'オフ（なし）' and CELL >= 3:
         # A boundary between two pixels needs a symmetric pair of pixels.
         xs = {0,w-1} | {x for k in range(1,cols) for x in (k*CELL-1,k*CELL)}
         ys = {0,h-1} | {y for k in range(1,rows) for y in (k*CELL-1,k*CELL)}
@@ -59,6 +64,7 @@ class App:
         f=ttk.Frame(root,padding=16); f.pack(fill='x')
         self.shape=tk.StringVar(value='楕円形')
         self.cols=tk.StringVar(value='15'); self.rows=tk.StringVar(value='18')
+        self.cell=tk.StringVar(value='50')
         self.color=tk.StringVar(value='#000000'); self.border=tk.StringVar(value='オン（実線）'); self.bg=tk.StringVar(value='透過')
         for i,(label,var) in enumerate([('横のマス数',self.cols),('縦のマス数',self.rows),('塗りつぶし・枠線の色',self.color)]):
             ttk.Label(f,text=label).grid(row=i,column=0,sticky='w',pady=5)
@@ -67,9 +73,11 @@ class App:
         for i,(label,var,values) in enumerate([('形状',self.shape,['楕円形','二次関数形','直線（ひし形）','長方形（外周）']),('スクウェア外枠',self.border,['オン（実線）','オフ（なし）','点線']),('背景',self.bg,['白地','透過'])],3):
             ttk.Label(f,text=label).grid(row=i,column=0,sticky='w',pady=5)
             ttk.Combobox(f,textvariable=var,values=values,state='readonly',width=17).grid(row=i,column=1,sticky='w',padx=12)
-        ttk.Label(f,text='1マス：50 × 50 px ／ 輪郭線が通るマスを塗りつぶし').grid(row=6,column=0,columnspan=3,sticky='w',pady=8)
-        ttk.Button(f,text='プレビュー更新',command=self.preview).grid(row=7,column=0,pady=8)
-        ttk.Button(f,text='PNG画像を保存',command=self.save).grid(row=7,column=1,pady=8)
+        ttk.Label(f,text='1マスのサイズ（1～1000 px）').grid(row=6,column=0,sticky='w',pady=8)
+        ttk.Spinbox(f,from_=1,to=1000,textvariable=self.cell,width=16).grid(row=6,column=1,sticky='w',padx=12)
+        ttk.Label(f,text='※ 1～2 pxではマス目を非表示にします').grid(row=7,column=0,columnspan=3,sticky='w')
+        ttk.Button(f,text='プレビュー更新',command=self.preview).grid(row=8,column=0,pady=8)
+        ttk.Button(f,text='PNG画像を保存',command=self.save).grid(row=8,column=1,pady=8)
         self.info=ttk.Label(root); self.info.pack()
         self.canvas=tk.Canvas(root,bg='#dddddd',highlightthickness=0); self.canvas.pack(fill='both',expand=True,padx=16,pady=12)
         self.canvas.bind('<Configure>',lambda e:self.show() if hasattr(self,'im') else None)
@@ -78,12 +86,13 @@ class App:
         c=colorchooser.askcolor(color=self.color.get(),parent=self.root)[1]
         if c: self.color.set(c.upper()); self.preview()
     def make(self):
-        return generate(int(self.cols.get()),int(self.rows.get()),self.color.get(),self.border.get(),self.bg.get(),self.shape.get())
+        return generate(int(self.cols.get()),int(self.rows.get()),self.color.get(),self.border.get(),self.bg.get(),self.shape.get(),int(self.cell.get()))
     def preview(self):
         try: self.im=self.make(); self.show()
         except (ValueError,MemoryError) as e: messagebox.showerror('入力エラー',str(e))
     def show(self):
-        im=self.im.copy(); im.thumbnail((max(1,self.canvas.winfo_width()-12),max(1,self.canvas.winfo_height()-12)),Image.Resampling.LANCZOS)
+        scale=min(max(1,self.canvas.winfo_width()-12)/self.im.width,max(1,self.canvas.winfo_height()-12)/self.im.height)
+        im=self.im.resize((max(1,int(self.im.width*scale)),max(1,int(self.im.height*scale))),Image.Resampling.NEAREST if scale>=1 else Image.Resampling.LANCZOS)
         bg=Image.new('RGBA',im.size,'white'); d=ImageDraw.Draw(bg)
         for y in range(0,im.height,12):
             for x in range(0,im.width,12):
